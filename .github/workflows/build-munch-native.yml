@@ -47,9 +47,14 @@ jobs:
             https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git \
             "$KERNEL_DIR"
 
-          # Force python2 for kbuild scripts (Python 3 breaks print statements)
-          export HOSTPYTHON=/usr/bin/python2
-          export PYTHON=/usr/bin/python2
+          # Patch python2-style print statements to python3 compatible
+          find "$KERNEL_DIR" -name "*.py" -exec sed -i 's/print \(.*\)/print(\1)/g' {} + 2>/dev/null || true
+          # Fix gcc-wrapper.py specifically
+          sed -i 's/print \(.*\)/print(\1)/g' "$KERNEL_DIR/scripts/gcc-wrapper.py" || true
+
+          # Force python3 for kbuild scripts
+          export HOSTPYTHON=/usr/bin/python3
+          export PYTHON=/usr/bin/python3
 
           # Build with native config
           cd "$KERNEL_DIR"
