@@ -1,0 +1,82 @@
+name: build-munch-native-kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_ref:
+        description: Xiaomi kernel ref (munch-s-oss)
+        required: false
+        default: munch-s-oss
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex git libelf-dev libssl-dev \
+            patch rsync unzip zip \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabi g++-arm-linux-gnueabi \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi \
+            clang lld llvm python3
+
+      - name: Build kernel (native, no patches)
+        run: |
+          set -euo pipefail
+          WORKDIR="$PWD/work"
+          ARTIFACT_DIR="$WORKDIR/artifacts"
+          KERNEL_DIR="$WORKDIR/munch-kernel"
+          CLANG_PREBUILT_DIR="$WORKDIR/aosp-clang"
+          mkdir -p "$WORKDIR" "$ARTIFACT_DIR"
+
+          # Clone AOSP Clang (same version as MIUI kernel build)
+          git clone --depth 1 --branch android-msm-redbull-4.19-android12-qpr3 \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
+            "$CLANG_PREBUILT_DIR"
+          export PATH="$CLANG_PREBUILT_DIR/clang-r399163b/bin:$PATH"
+
+          # Clone munch-s-oss kernel source
+          git clone --depth 1 --branch munch-s-oss \
+            https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git \
+            "$KERNEL_DIR"
+
+          # Build with native config
+          cd "$KERNEL_DIR"
+          make O="$WORKDIR/out" ARCH=arm64 \
+            LLVM=1 LLVM_IAS=0 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            munch_user_defconfig
+
+          make O="$WORKDIR/out" ARCH=arm64 \
+            LLVM=1 LLVM_IAS=0 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            olddefconfig
+
+          make O="$WORKDIR/out" ARCH=arm64 \
+            LLVM=1 LLVM_IAS=0 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            -j$(nproc) Image
+
+          # Copy outputs
+          cp "$WORKDIR/out/arch/arm64/boot/Image" "$ARTIFACT_DIR/Image"
+          cp "$WORKDIR/out/.config" "$ARTIFACT_DIR/kernel.config"
+          cp "$WORKDIR/out/System.map" "$ARTIFACT_DIR/System.map"
+
+          # Build info
+          echo "kernel_ref=munch-s-oss" > "$ARTIFACT_DIR/build-info.txt"
+          echo "kernel_sha=$(git rev-parse HEAD)" >> "$ARTIFACT_DIR/build-info.txt"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$ARTIFACT_DIR/build-info.txt"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: munch-native-kernel
+          path: work/artifacts/*
