@@ -23,7 +23,9 @@ jobs:
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
             gcc-arm-linux-gnueabi g++-arm-linux-gnueabi \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi \
-            clang lld llvm python3
+            clang lld llvm python3 python2 python-is-python2
+          # Ensure python2 is used by kbuild
+          sudo update-alternatives --install /usr/bin/python python /usr/bin/python2 1 || true
 
       - name: Build kernel (native, no patches)
         run: |
@@ -45,24 +47,37 @@ jobs:
             https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git \
             "$KERNEL_DIR"
 
+          # Patch python2-style print statements to python3 compatible
+          # Use the patch script from repo root
+          python3 "$GITHUB_WORKSPACE/patch_prints.py" "$KERNEL_DIR/scripts/gcc-wrapper.py"
+          # Also patch any other python files that might have issues
+          find "$KERNEL_DIR" -name "*.py" -exec python3 "$GITHUB_WORKSPACE/patch_prints.py" {} \; 2>/dev/null || true
+
+          # Force python3 for kbuild scripts
+          export HOSTPYTHON=/usr/bin/python3
+          export PYTHON=/usr/bin/python3
+
           # Build with native config
           cd "$KERNEL_DIR"
           make O="$WORKDIR/out" ARCH=arm64 \
             LLVM=1 LLVM_IAS=0 \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            HOSTPYTHON="$HOSTPYTHON" \
             munch_user_defconfig
 
           make O="$WORKDIR/out" ARCH=arm64 \
             LLVM=1 LLVM_IAS=0 \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            HOSTPYTHON="$HOSTPYTHON" \
             olddefconfig
 
           make O="$WORKDIR/out" ARCH=arm64 \
             LLVM=1 LLVM_IAS=0 \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            HOSTPYTHON="$HOSTPYTHON" \
             -j$(nproc) Image
 
           # Copy outputs
