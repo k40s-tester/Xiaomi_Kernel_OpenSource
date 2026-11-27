@@ -23,9 +23,8 @@ jobs:
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
             gcc-arm-linux-gnueabi g++-arm-linux-gnueabi \
             binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi \
-            clang lld llvm python3 python2 python-is-python2
-          # Ensure python2 is used by kbuild
-          sudo update-alternatives --install /usr/bin/python python /usr/bin/python2 1 || true
+            clang lld llvm python3
+          # python2 not available in Ubuntu 22.04, use python3 + patch_prints.py instead
 
       - name: Build kernel (native, no patches)
         run: |
